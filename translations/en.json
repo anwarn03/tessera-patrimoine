@@ -1,0 +1,19 @@
+{
+  "_meta": {"name": "English"},
+  "screen": {
+    "title": "Portfolio", "detail": "Portfolio", "global": "Overview", "stocks": "Stocks",
+    "hide": "Hide", "show": "Show", "masked": "Hidden", "unavailable": "Unavailable",
+    "last": "Since last snapshot", "quotes": "vs. previous close",
+    "history_all": "History · all", "history_month": "History · 30d", "period": "Switch period",
+    "no_history": "Not enough history", "cash": "Cash & savings", "scpi": "SCPI",
+    "gold": "Gold & valuables", "other": "Other / debt", "share": "Share of portfolio",
+    "rest": "Other assets (net)", "prices": "Quotes", "stale": "Quotes may be stale",
+    "unknown": "No update time", "no_change": "No comparison", "open": "Tap to open",
+    "stocks_note": "Market-price change only"
+  },
+  "app": {
+    "name": "Patrimoine", "summary": "Your private portfolio, with a compact tile and a detailed card.",
+    "tile_name": "Patrimoine", "card_name": "Portfolio details", "privacy": "Hide amounts on the tile",
+    "example": "Portfolio overview"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "_meta": {"name": "Français"},
+  "screen": {
+    "title": "Patrimoine", "detail": "Patrimoine", "global": "Vue globale", "stocks": "Bourse",
+    "hide": "Masquer", "show": "Afficher", "masked": "Masqué", "unavailable": "Indisponible",
+    "last": "Depuis le dernier relevé", "quotes": "Depuis la clôture",
+    "history_all": "Évolution · Tout", "history_month": "Évolution · 30 j", "period": "Période",
+    "no_history": "Historique insuffisant", "cash": "Comptes & livrets", "scpi": "SCPI",
+    "gold": "Or & biens", "other": "Autres / dettes", "share": "Part du patrimoine",
+    "rest": "Autres actifs (net)", "prices": "Cours", "stale": "Cours possiblement anciens",
+    "unknown": "Date inconnue", "no_change": "Pas de comparaison", "open": "Toucher pour ouvrir",
+    "stocks_note": "Variation des cours uniquement"
+  },
+  "app": {
+    "name": "Patrimoine", "summary": "Ton patrimoine privé, dans une petite tuile ouvrant une carte détaillée.",
+    "tile_name": "Patrimoine", "card_name": "Détails du patrimoine", "privacy": "Masquer les montants de la tuile",
+    "example": "Vue globale du patrimoine"
+  }
+}

@@ -1,0 +1,40 @@
+id: patrimoine
+version: 0.1.0
+api: "0.27"
+icon: chart-line
+maintainer: anwarn03
+license: MIT
+stage: beta
+topics: [money]
+requires:
+  esphome: 2026.6.2
+boards: any
+flash_kb: 24
+
+tiles:
+  - id: summary
+    name: tile_name
+    icon: wallet
+    sizes: {min: 1x1, max: 2x2}
+    memory: 1100
+    domains: [sensor]
+    has_attributes: [groups, bourse, history]
+    fields:
+      stocks: {path: bourse.total, as: number}
+      cash: {path: groups.comptes, as: number}
+      scpi: {path: groups.scpi, as: number}
+      gold: {path: groups.or, as: number}
+      jewelry: {path: groups.bijoux, as: number}
+      stock_change: {path: bourse.quoted_change_eur, as: number}
+      stock_percent: {path: bourse.quoted_change_pct, as: number}
+      change: {path: total_change_since_previous_snapshot, as: number}
+      all_points: {path: "history.all[*].value", as: numbers}
+      month_points: {path: "history.month[*].value", as: numbers}
+      updated: {path: updated_at, as: epoch}
+    options:
+      - {id: private_tile, kind: toggle, label: privacy, default: false}
+    preview: {title: "{name}", value: "{state}"}
+    example: example
+
+cards:
+  - {id: detail, name: card_name, wide: true}

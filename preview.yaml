@@ -1,0 +1,35 @@
+# Synthetic values only; not taken from any real portfolio.
+tiles:
+  - tile: summary
+    name: Patrimoine
+    entity: sensor.example_portfolio
+
+states:
+  sensor.example_portfolio:
+    state: "32500.40"
+    attributes:
+      friendly_name: Portfolio de démonstration
+      groups: {bourse: 15500.40, comptes: 9000, scpi: 6000, or: 1500, bijoux: 500}
+      bourse: {total: 15500.40, quoted_change_eur: 122.50, quoted_change_pct: 0.80}
+      total_change_since_previous_snapshot: 105.25
+      updated_at: "{now}"
+      history:
+        all:
+          - {value: 24500}
+          - {value: 25765}
+          - {value: 25400}
+          - {value: 27000}
+          - {value: 29800}
+          - {value: 29300}
+          - {value: 31000}
+          - {value: 32500.40}
+        month:
+          - {value: 30000}
+          - {value: 30400}
+          - {value: 30650}
+          - {value: 30400}
+          - {value: 31800}
+          - {value: 32500.40}
+cards:
+  - card: detail
+    entity: sensor.example_portfolio
