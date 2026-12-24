@@ -10,7 +10,12 @@ states:
     attributes:
       friendly_name: Portfolio de démonstration
       groups: {bourse: 15500.40, comptes: 9000, scpi: 6000, or: 1500, bijoux: 500}
-      bourse: {total: 15500.40, quoted_change_eur: 122.50, quoted_change_pct: 0.80}
+      bourse:
+        total: 15500.40
+        quoted_change_eur: 122.50
+        quoted_change_pct: 0.80
+        metrics: [20800, 2200.40, 10.58, 13500, 2000.40, 14.82, 30.25, 318, 2.56, 3.45, 3, 9000.40, 12.50, 4500, 20, 2000, 13.42]
+        names: "World ETF|Example ETF|Example Stock"
       total_change_since_previous_snapshot: 105.25
       updated_at: "{now}"
       history:

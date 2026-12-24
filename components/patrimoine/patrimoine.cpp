@@ -109,7 +109,12 @@ static lv_obj_t *arrow_line(lv_obj_t *p) {
 
 struct Data {
   double total=MISSING,stocks=MISSING,cash=MISSING,scpi=MISSING,gold=MISSING,jewelry=MISSING;
-  double change=MISSING,stock_change=MISSING,stock_pct=MISSING;
+  double change=MISSING,stock_change=MISSING;
+  std::array<double,23> metrics;
+  Data(){metrics.fill(MISSING);}
+  std::array<std::string,6> names{};
+  size_t name_count=0;
+  double metric(size_t i) const {return i<metrics.size()?metrics[i]:MISSING;}
   uint32_t updated=0;
   std::array<double,90> all{}, month{};
   size_t na=0,nm=0;
@@ -127,7 +132,24 @@ struct Data {
     auto a=d["attributes"].as<JsonObjectConst>();
     stocks=number(a["stocks"]); cash=number(a["cash"]); scpi=number(a["scpi"]);
     gold=number(a["gold"]); jewelry=number(a["jewelry"]); change=number(a["change"]);
-    stock_change=number(a["stock_change"]); stock_pct=number(a["stock_percent"]);
+    stock_change=number(a["stock_change"]);
+    metrics.fill(MISSING);
+    size_t i=0;
+    for(JsonVariantConst v:a["metrics"].as<JsonArrayConst>()){
+      if(i>=metrics.size())break;
+      metrics[i++]=number(v);
+    }
+    names.fill("");name_count=0;
+    const char *raw=a["names"].as<const char*>();
+    if(raw&&*raw){
+      std::string packed(raw);size_t start=0;
+      while(start<packed.size()&&name_count<names.size()){
+        size_t end=packed.find('|',start);
+        names[name_count++]=packed.substr(start,end==std::string::npos?end:end-start);
+        if(end==std::string::npos)break;
+        start=end+1;
+      }
+    }
     const double t=number(a["updated"]);
     updated=std::isfinite(t)&&t>0&&t<4294967296.0 ? static_cast<uint32_t>(t):0;
     na=read_points(a["all_points"],all);
@@ -185,57 +207,52 @@ class DetailCard : public tessera::Card {
  public:
   explicit DetailCard(const tessera::Plugin *p):p_(p){}
   void open(const tessera::CardContext &c) override {
-    w_=c.width; h_=c.height;
-    const int body=ui::line_height(Font::BODY);
-    const int title=ui::line_height(Font::TITLE);
-    const int gap=std::max(2,ui::px(4));
-    tab_h_=std::max(ui::mm(7),title);
+    w_=c.width;h_=c.height;body_=ui::line_height(Font::BODY);
+    gap_=std::max(2,ui::px(4));
+    tab_h_=std::max(ui::mm(7),body_);
     int a=w_*40/100,b=w_*33/100;
     tabs_[0]=label(c.parent,Font::BODY_LARGE,theme::INK,0,0,a,tab_h_,LV_TEXT_ALIGN_CENTER);
     tabs_[1]=label(c.parent,Font::BODY_LARGE,theme::INK,a,0,b,tab_h_,LV_TEXT_ALIGN_CENTER);
     tabs_[2]=label(c.parent,Font::BODY,theme::MUTED,a+b,0,w_-a-b,tab_h_,LV_TEXT_ALIGN_CENTER);
-    int y=tab_h_+gap;
-    hero_h_=std::min(ui::line_height(Font::VALUE)+gap,std::max(title,h_/7));
+    int y=tab_h_+gap_;
+    hero_h_=std::min(ui::line_height(Font::VALUE)+gap_,std::max(body_,h_/7));
     hero_=label(c.parent,Font::VALUE,theme::INK,0,y,w_,hero_h_);
-    y+=hero_h_;
-    delta_y_=y; arrow_size_=std::max(5,body*2/3);
-    change_=label(c.parent,Font::BODY_LARGE,theme::MUTED,arrow_size_+gap,y,w_-arrow_size_-gap,body+gap);
-    arrow_=arrow_line(c.parent);
-    y+=body+gap;
-    change_note_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_,body);
-    y+=body+gap;
+    y+=hero_h_;delta_y_=y;arrow_size_=std::max(5,body_*2/3);
+    change_=label(c.parent,Font::BODY_LARGE,theme::MUTED,arrow_size_+gap_,y,w_-arrow_size_-gap_,body_+gap_);
+    arrow_=arrow_line(c.parent);y+=body_+gap_;
+    change_note_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_,body_);y+=body_+gap_;
+    const int footer_y=std::max(y,h_-body_);
+    footer_=label(c.parent,Font::BODY,theme::MUTED,0,footer_y,w_,body_,LV_TEXT_ALIGN_RIGHT);
+    // Keep an overview on one screen; graph shrinks to make room for the rows.
+    const int row_h=body_+std::max(1,gap_/2);
+    int room=footer_y-y;
+    global_rows_=std::min(5,std::max(0,(room-2*row_h-body_-gap_-18)/row_h));
+    global_metrics_=room>=2*row_h+body_+gap_+18;
+    int chart_h=std::max(0,room-(global_metrics_?2*row_h:0)-global_rows_*row_h-body_-gap_);
     chart_head_y_=y;
-    chart_head_=label(c.parent,Font::TITLE,theme::INK,0,y,w_*72/100,title);
-    period_=label(c.parent,Font::BODY,theme::ACCENT,w_*72/100,y,w_-w_*72/100,title,LV_TEXT_ALIGN_RIGHT);
-    y+=title+gap;
-    chart_y_=y;
-    const int row_h=2*body+gap+ui::px(2);
-    const int footer_h=body;
-    const int desired=h_-y-3*row_h-footer_h-gap*2;
-    compact_=desired<32;
-    chart_h_=std::max(18,compact_?h_-y-footer_h-gap*2:desired);
-    chart_w_=std::max(2,w_-4);
+    chart_head_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_*72/100,body_);
+    period_=label(c.parent,Font::BODY,theme::ACCENT,w_*72/100,y,w_-w_*72/100,body_,LV_TEXT_ALIGN_RIGHT);
+    y+=body_+gap_;
+    chart_y_=y;chart_h_=chart_h;chart_w_=std::max(2,w_-4);
     graph_=lv_line_create(c.parent);
-    lv_obj_set_pos(graph_,2,chart_y_);
     lv_obj_set_style_line_width(graph_,std::max(1,ui::px(2)),0);
     lv_obj_clear_flag(graph_,LV_OBJ_FLAG_CLICKABLE);
-    empty_=label(c.parent,Font::BODY,theme::MUTED,0,chart_y_,w_,chart_h_,LV_TEXT_ALIGN_CENTER);
-    y=chart_y_+chart_h_+gap;
-    const int half=w_/2;
-    for (size_t i=0;i<5;i++){
-      const int x=(i%2)*half, yy=y+(i/2)*row_h;
-      cat_name_[i]=label(c.parent,Font::BODY,theme::MUTED,x,yy,half-gap,body);
-      cat_value_[i]=label(c.parent,Font::TITLE,theme::INK,x,yy+body,half-gap,body+gap);
+    empty_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_,std::max(body_,chart_h_),LV_TEXT_ALIGN_CENTER);
+    y+=chart_h_;
+    invested_=label(c.parent,Font::BODY,theme::INK,0,y,w_,row_h);
+    rents_=label(c.parent,Font::BODY,theme::MUTED,0,y+row_h,w_,row_h);
+    if(global_metrics_)y+=2*row_h;
+    for(size_t i=0;i<5;i++){
+      make_row(c.parent,overview_[i],y+i*row_h,row_h);
     }
-    footer_=label(c.parent,Font::BODY,theme::MUTED,0,std::max(0,h_-footer_h),w_,footer_h,LV_TEXT_ALIGN_RIGHT);
-    const int by=chart_head_y_+gap;
-    share_title_=label(c.parent,Font::BODY,theme::MUTED,0,by,w_,body);
-    share_value_=label(c.parent,Font::HEADLINE,theme::INK,0,by+body,w_,ui::line_height(Font::HEADLINE)+gap);
-    int ry=by+body+ui::line_height(Font::HEADLINE)+2*gap;
-    rest_title_=label(c.parent,Font::BODY,theme::MUTED,0,ry,w_,body);
-    rest_value_=label(c.parent,Font::HEADLINE,theme::INK,0,ry+body,w_,ui::line_height(Font::HEADLINE)+gap);
-    int ny=ry+body+ui::line_height(Font::HEADLINE)+2*gap;
-    stock_note_=label(c.parent,Font::BODY,theme::MUTED,0,ny,w_,body);
+    // Same second tab, now showing cost basis, market move and actual positions.
+    y=chart_head_y_;
+    stock_invested_=label(c.parent,Font::BODY,theme::INK,0,y,w_,row_h);y+=row_h;
+    stock_daily_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_,row_h);y+=row_h;
+    stock_head_=label(c.parent,Font::BODY,theme::MUTED,0,y,w_,row_h);y+=row_h;
+    stock_rows_=std::min(6,std::max(0,(footer_y-y-row_h)/row_h));
+    for(size_t i=0;i<6;i++)make_row(c.parent,positions_[i],y+i*row_h,row_h);
+    more_=label(c.parent,Font::BODY,theme::MUTED,0,y+stock_rows_*row_h,w_,row_h);
     paint();
   }
   void on_state(JsonObjectConst d) override {data_.read(d);paint();}
@@ -254,11 +271,28 @@ class DetailCard : public tessera::Card {
     }
   }
  private:
+  struct Row {lv_obj_t *name{},*value{},*pct{},*arrow{};std::array<lv_point_precise_t,5> pts{};int y=0;};
+  void make_row(lv_obj_t *p,Row &r,int y,int h){
+    r.y=y;
+    const int n=w_*43/100,v=w_*29/100;
+    r.name=label(p,Font::BODY,theme::INK,0,y,n-gap_,h);
+    r.value=label(p,Font::BODY,theme::INK,n,y,v-gap_,h,LV_TEXT_ALIGN_RIGHT);
+    r.pct=label(p,Font::BODY,theme::MUTED,n+v+arrow_size_,y,w_-n-v-arrow_size_,h,LV_TEXT_ALIGN_RIGHT);
+    r.arrow=arrow_line(p);
+  }
+  void row(Row &r,bool show,const std::string &name,double value,double pct,bool available){
+    visible(r.name,show);visible(r.value,show);visible(r.pct,show);
+    draw_arrow(r.arrow,r.pts,pct,w_*72/100,r.y+2,arrow_size_,show&&!hidden_&&available);
+    if(!show)return;
+    ui::set_text(r.name,name);ui::set_color(r.name,theme::INK);
+    ui::set_text(r.value,hidden_?"••••":available?money(value):"—");ui::set_color(r.value,theme::INK);
+    ui::set_text(r.pct,hidden_?"—":signed_value(pct,true,Font::BODY));ui::set_tone(r.pct,hidden_?Tone::NORMAL:tone(pct),theme::MUTED);
+  }
   void paint_graph() {
     const auto &v=month_?data_.month:data_.all;
     const size_t n=month_?data_.nm:data_.na;
-    const bool ready=!hidden_&&std::isfinite(data_.total)&&n>=2;
-    visible(graph_,ready);visible(empty_,!ready);
+    const bool ready=!hidden_&&std::isfinite(data_.total)&&n>=2&&chart_h_>=18;
+    visible(graph_,ready);visible(empty_,!ready&&chart_h_>=body_);
     if(!ready){ui::set_text(empty_,hidden_?p_->text("masked"):p_->text("no_history"));return;}
     auto bounds=std::minmax_element(v.begin(),v.begin()+n);
     const double low=*bounds.first, high=*bounds.second, span=high-low;
@@ -267,79 +301,74 @@ class DetailCard : public tessera::Card {
       double f=span>0?(v[i]-low)/span:0.5;
       points_[i].y=static_cast<int>((1-f)*(chart_h_-4))+2;
     }
-    lv_line_set_points(graph_,points_.data(),static_cast<uint32_t>(n));
-    lv_obj_set_pos(graph_,2,chart_y_);
-    lv_obj_set_style_line_color(graph_,ui::tone_color(tone(v[n-1]-v[0]),theme::ACCENT),0);
-    lv_obj_invalidate(graph_);
+    lv_line_set_points(graph_,points_.data(),static_cast<uint32_t>(n));lv_obj_set_pos(graph_,2,chart_y_);
+    lv_obj_set_style_line_color(graph_,ui::tone_color(tone(v[n-1]-v[0]),theme::ACCENT),0);lv_obj_invalidate(graph_);
   }
   void paint_footer() {
     if(!footer_)return;
     std::string txt;
     if(!data_.updated)txt=p_->text("unknown");
     else if(now_>data_.updated&&now_-data_.updated>3600)txt=p_->text("stale");
-    else{
-      auto t=tessera::local_time(data_.updated);
-      char b[12];std::snprintf(b,sizeof(b),"%02d:%02d",t.hour,t.minute);
-      txt=std::string(p_->text("prices"))+" "+b;
-    }
+    else{auto t=tessera::local_time(data_.updated);char b[12];std::snprintf(b,sizeof(b),"%02d:%02d",t.hour,t.minute);txt=std::string(p_->text("prices"))+" "+b;}
     ui::set_text(footer_,txt);ui::set_color(footer_,theme::MUTED);
   }
+  std::string masked_money(double d,bool cents=false) const {return hidden_?"••••":money(d,cents);}
   void paint() {
     if(!hero_)return;
-    ui::set_text(tabs_[0],p_->text("global"));ui::set_text(tabs_[1],p_->text("stocks"));
-    ui::set_text(tabs_[2],p_->text(hidden_?"show":"hide"));
-    ui::set_color(tabs_[0],stocks_?theme::MUTED:theme::ACCENT);
-    ui::set_color(tabs_[1],stocks_?theme::ACCENT:theme::MUTED);
-    ui::set_color(tabs_[2],theme::MUTED);
+    ui::set_text(tabs_[0],p_->text("global"));ui::set_text(tabs_[1],p_->text("stocks"));ui::set_text(tabs_[2],p_->text(hidden_?"show":"hide"));
+    ui::set_color(tabs_[0],stocks_?theme::MUTED:theme::ACCENT);ui::set_color(tabs_[1],stocks_?theme::ACCENT:theme::MUTED);ui::set_color(tabs_[2],theme::MUTED);
     const bool available=std::isfinite(data_.total);
+    const double cost=data_.metric(stocks_?3:0),gain=data_.metric(stocks_?4:1),pct=data_.metric(stocks_?5:2);
+    const bool basis=available&&std::isfinite(cost)&&std::isfinite(gain);
+    const double delta=basis?gain:stocks_?data_.stock_change:data_.change;
     const double hero=stocks_?data_.stocks:data_.total;
-    const double delta=stocks_?data_.stock_change:data_.change;
-    fit(hero_,hidden_?"••••":!available?p_->text("unavailable"):money(hero,true),w_,hero_h_);
-    ui::set_color(hero_,theme::INK);
-    std::string diff=hidden_?"—":signed_value(delta,false,Font::BODY_LARGE);
-    if(stocks_&&!hidden_&&std::isfinite(data_.stock_pct)) diff+="  ("+signed_value(data_.stock_pct,true,Font::BODY_LARGE)+")";
-    ui::set_text(change_,diff);ui::set_tone(change_,hidden_?Tone::NORMAL:tone(delta),theme::MUTED);
+    fit(hero_,hidden_?"••••":!available?p_->text("unavailable"):money(hero,true),w_,hero_h_);ui::set_color(hero_,theme::INK);
+    std::string diff=hidden_||!available?"—":signed_value(delta,false,Font::BODY_LARGE);
+    if(basis&&!hidden_&&std::isfinite(pct))diff+=" ("+signed_value(pct,true,Font::BODY_LARGE)+")";
+    ui::set_text(change_,diff);ui::set_tone(change_,hidden_||!available?Tone::NORMAL:tone(delta),theme::MUTED);
     draw_arrow(arrow_,arrow_pts_,delta,0,delta_y_+2,arrow_size_,!hidden_&&available);
-    ui::set_text(change_note_,p_->text(stocks_?"quotes":"last"));ui::set_color(change_note_,theme::MUTED);
+    ui::set_text(change_note_,p_->text(basis?"since_buy":stocks_?"quotes":"last"));ui::set_color(change_note_,theme::MUTED);
     visible(chart_head_,!stocks_);visible(period_,!stocks_);
-    if(!stocks_){
-      ui::set_text(chart_head_,p_->text(month_?"history_month":"history_all"));
-      ui::set_text(period_,p_->text("period"));paint_graph();
-    }else{visible(graph_,false);visible(empty_,false);}
-    const char *keys[]={"stocks","cash","scpi","gold","other"};
-    const double amounts[]={data_.stocks,data_.cash,data_.scpi,zero(data_.gold)+zero(data_.jewelry),data_.residual()};
-    for(size_t i=0;i<5;i++){
-      const bool y=!stocks_&&!compact_;
-      visible(cat_name_[i],y);visible(cat_value_[i],y);
-      if(y){
-        ui::set_text(cat_name_[i],p_->text(keys[i]));
-        ui::set_text(cat_value_[i],hidden_?"••••":available?money(zero(amounts[i])):"—");
-        ui::set_color(cat_name_[i],theme::MUTED);ui::set_color(cat_value_[i],theme::INK);
-      }
+    if(!stocks_){ui::set_text(chart_head_,p_->text(month_?"history_month":"history_all"));ui::set_text(period_,p_->text("period"));paint_graph();}
+    else{visible(graph_,false);visible(empty_,false);}
+    visible(invested_,!stocks_&&global_metrics_);visible(rents_,!stocks_&&global_metrics_);
+    ui::set_text(invested_,std::string(p_->text("invested"))+" : "+masked_money(available?data_.metric(0):MISSING));ui::set_color(invested_,theme::INK);
+    ui::set_text(rents_,std::string(p_->text("rent"))+" : "+masked_money(available?data_.metric(6):MISSING,true)+"/"+p_->text("month")+" · "+masked_money(available?data_.metric(7):MISSING)+"/12m");ui::set_color(rents_,theme::MUTED);
+    const bool other=std::isfinite(data_.residual())&&std::fabs(data_.residual())>0.05;
+    const char *keys[]={"stocks","cash","scpi","gold_only",other?"other":"jewelry"};
+    const double values[]={zero(data_.stocks),zero(data_.cash),zero(data_.scpi),zero(data_.gold),zero(data_.jewelry)+(other?data_.residual():0)};
+    const double percentages[]={data_.metric(5),MISSING,data_.metric(8),data_.metric(9),MISSING};
+    for(size_t i=0;i<5;i++)row(overview_[i],!stocks_&&int(i)<global_rows_,p_->text(keys[i]),values[i],percentages[i],available);
+    visible(stock_invested_,stocks_);visible(stock_daily_,stocks_);visible(stock_head_,stocks_);
+    ui::set_text(stock_invested_,std::string(p_->text("invested"))+" : "+masked_money(available?data_.metric(3):MISSING));ui::set_color(stock_invested_,theme::INK);
+    ui::set_text(stock_daily_,std::string(p_->text("quotes"))+" : "+(hidden_||!available?"—":signed_value(data_.stock_change,false,Font::BODY)));ui::set_tone(stock_daily_,hidden_||!available?Tone::NORMAL:tone(data_.stock_change),theme::MUTED);
+    ui::set_text(stock_head_,p_->text("holdings"));ui::set_color(stock_head_,theme::MUTED);
+    size_t count=0;
+    for(size_t i=0;i<6;i++){
+      bool show=stocks_&&i<data_.name_count&&int(i)<stock_rows_&&std::isfinite(data_.metric(11+2*i));
+      row(positions_[i],show,data_.names[i],data_.metric(11+2*i),data_.metric(12+2*i),available);
+      if(show)++count;
     }
-    visible(share_title_,stocks_);visible(share_value_,stocks_);
-    visible(rest_title_,stocks_);visible(rest_value_,stocks_);visible(stock_note_,stocks_);
-    if(stocks_){
-      ui::set_text(share_title_,p_->text("share"));
-      ui::set_text(share_value_,hidden_?"••••":available&&data_.total>0&&std::isfinite(data_.stocks)?percent(data_.stocks/data_.total*100):"—");
-      ui::set_text(rest_title_,p_->text("rest"));
-      ui::set_text(rest_value_,hidden_?"••••":available&&std::isfinite(data_.stocks)?money(data_.total-data_.stocks):"—");
-      ui::set_text(stock_note_,p_->text("stocks_note"));
-      ui::set_color(share_title_,theme::MUTED);ui::set_color(share_value_,theme::INK);
-      ui::set_color(rest_title_,theme::MUTED);ui::set_color(rest_value_,theme::INK);ui::set_color(stock_note_,theme::MUTED);
-    }
+    const double known=data_.metric(10);
+    visible(more_,stocks_);
+    std::string note;
+    if(!std::isfinite(known))note=p_->text("update_api");
+    else if(known>double(count))note="+"+std::to_string(int(known-count))+" "+p_->text("more_lines");
+    else if(!count)note=p_->text("no_lines");
+    ui::set_text(more_,note);ui::set_color(more_,theme::MUTED);
     paint_footer();
   }
   const tessera::Plugin *p_;
   Data data_;
-  int w_=0,h_=0,tab_h_=0,hero_h_=0,chart_head_y_=0,chart_y_=0,chart_h_=0,chart_w_=0;
-  bool stocks_=false,hidden_=false,month_=false,compact_=false;
-  int delta_y_=0,arrow_size_=0;
-  std::array<lv_point_precise_t,5> arrow_pts_{};
+  int w_=0,h_=0,body_=0,gap_=0,tab_h_=0,hero_h_=0,chart_head_y_=0,chart_y_=0,chart_h_=0,chart_w_=0;
+  int global_rows_=0,stock_rows_=0,delta_y_=0,arrow_size_=0;
+  bool stocks_=false,hidden_=false,month_=false,global_metrics_=false;
   uint32_t now_=0;
+  std::array<lv_point_precise_t,5> arrow_pts_{};
   std::array<lv_point_precise_t,90> points_{};
+  Row overview_[5]{},positions_[6]{};
   lv_obj_t *tabs_[3]{},*hero_{},*change_{},*change_note_{},*chart_head_{},*period_{},*graph_{},*empty_{},*footer_{},*arrow_{};
-  lv_obj_t *cat_name_[5]{},*cat_value_[5]{},*share_title_{},*share_value_{},*rest_title_{},*rest_value_{},*stock_note_{};
+  lv_obj_t *invested_{},*rents_{},*stock_invested_{},*stock_daily_{},*stock_head_{},*more_{};
 };
 
 void Patrimoine::setup() {

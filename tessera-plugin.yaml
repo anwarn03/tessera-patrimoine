@@ -1,5 +1,5 @@
 id: patrimoine
-version: 0.1.0
+version: 0.2.0
 api: "0.27"
 icon: chart-line
 maintainer: anwarn03
@@ -26,7 +26,8 @@ tiles:
       gold: {path: groups.or, as: number}
       jewelry: {path: groups.bijoux, as: number}
       stock_change: {path: bourse.quoted_change_eur, as: number}
-      stock_percent: {path: bourse.quoted_change_pct, as: number}
+      metrics: {path: "bourse.metrics[*]", as: numbers}
+      names: {path: bourse.names, as: text}
       change: {path: total_change_since_previous_snapshot, as: number}
       all_points: {path: "history.all[*].value", as: numbers}
       month_points: {path: "history.month[*].value", as: numbers}
